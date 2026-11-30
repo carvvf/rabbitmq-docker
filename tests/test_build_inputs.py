@@ -210,6 +210,20 @@ class RebuildTests(unittest.TestCase):
         self.assertTrue(inputs.needs_rebuild({"input": 1}, None, "revision"))
 
 
+class BuildArgumentTests(unittest.TestCase):
+    def test_labels_inherited_from_the_ubuntu_base_are_overridden(self):
+        component = {"version": "1", "sha256": "a" * 64, "revision": "r", "signature": {"sha256": "b" * 64}}
+        value = {"ubuntu_digest": "sha256:" + "c" * 64, "official_digest": "sha256:" + "d" * 64,
+                 "recipe_revision": "recipe", "rabbitmq": component, "openssl": component, "otp": component}
+        arguments = pipeline.build_arguments(value, "4.4.1-custom.1", "revision", "cachebust", "2026-11-30T07:48:17Z")
+        labels = dict(item.split("=", 1) for flag, item in zip(arguments[::2], arguments[1::2]) if flag == "--label")
+        self.assertEqual(labels["org.opencontainers.image.created"], "2026-11-30T07:48:17Z")
+        self.assertEqual(labels["org.opencontainers.image.title"], "RabbitMQ custom image")
+        self.assertNotIn("Ubuntu container image", labels["org.opencontainers.image.description"])
+        self.assertEqual(labels["org.opencontainers.image.version"], "4.4.1-custom.1")
+        self.assertEqual(labels["org.opencontainers.image.revision"], "revision")
+
+
 class PublicationTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()

@@ -65,7 +65,9 @@ Published tags are:
 
 `org.opencontainers.image.version` identifies the custom rebuild;
 `io.github.carvvf.rabbitmq-docker.rabbitmq.version` identifies RabbitMQ itself.
-Other labels record component/repository revisions, recipe commit, input
+`org.opencontainers.image.created`, `title`, and `description` describe this
+image and its build time, overriding the values inherited from the Ubuntu base
+image. Other labels record component/repository revisions, recipe commit, input
 fingerprint, and base/official digests. The full inventory is installed at
 `/usr/share/rabbitmq-build/inputs.json`, with internal `schema_version: 1`
 and tooling `producer_version: 0.1.0`, independently of RabbitMQ versions.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -67,7 +68,7 @@ def prepare(inputs, directory):
         (licenses / ("rabbitmqadmin-" + name)).write_bytes(download(f"https://raw.githubusercontent.com/rabbitmq/rabbitmqadmin-ng/{admin_revision}/{name}"))
 
 
-def build_arguments(inputs, version, revision, cachebust):
+def build_arguments(inputs, version, revision, cachebust, created):
     arguments = {
         "UBUNTU_BASE_IMAGE": "ubuntu@" + inputs["ubuntu_digest"],
         "CACHEBUST": cachebust,
@@ -80,7 +81,13 @@ def build_arguments(inputs, version, revision, cachebust):
         "OPENSSL_SIGNATURE_SHA256": inputs["openssl"]["signature"]["sha256"],
         "RABBITMQ_SIGNATURE_SHA256": inputs["rabbitmq"]["signature"]["sha256"],
     }
+    # The Ubuntu base image sets its own created, title, and description labels.
+    # Override all three so the image reports its own build time and identity
+    # instead of the base image's.
     labels = {
+        "org.opencontainers.image.created": created,
+        "org.opencontainers.image.title": "RabbitMQ custom image",
+        "org.opencontainers.image.description": "RabbitMQ management image rebuilt from verified sources with current Ubuntu patches",
         "org.opencontainers.image.source": "https://github.com/carvvf/rabbitmq-docker",
         "org.opencontainers.image.version": version,
         "org.opencontainers.image.revision": revision,
@@ -201,7 +208,8 @@ def pipeline(mode, force=False):
                "--output", f"type=oci,dest={directory / 'candidate.oci.tar'}"]
     if os.environ.get("GITHUB_ACTIONS") == "true":
         command += ["--cache-from", "type=gha,scope=rabbitmq-amd64", "--cache-to", "type=gha,mode=max,scope=rabbitmq-amd64"]
-    run(*(command + build_arguments(inputs, version, revision, cachebust) + ["."]))
+    created = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    run(*(command + build_arguments(inputs, version, revision, cachebust, created) + ["."]))
     export_evidence(directory / "candidate.oci.tar", directory)
     run("docker", "pull", SKOPEO)
     export_docker_archive(directory)
