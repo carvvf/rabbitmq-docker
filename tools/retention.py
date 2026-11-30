@@ -117,6 +117,8 @@ def list_versions():
         result.extend(github_pages(PACKAGE_URL + "?per_page=100"))
     except urllib.error.HTTPError as error:
         if error.code == 404 and not result and not package_tags():
+            # Handled here, so nothing else will close the error response.
+            error.close()
             return []
         raise
     return result

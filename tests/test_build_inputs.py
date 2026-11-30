@@ -94,6 +94,7 @@ class RegistryTagTests(unittest.TestCase):
         for status, code in [(401, "UNAUTHORIZED"), (403, "DENIED"), (404, "DENIED"), (404, "UNKNOWN")]:
             error = urllib.error.HTTPError("https://ghcr.io", status, "Denied", {},
                                           io.BytesIO(json.dumps({"errors": [{"code": code}]}).encode()))
+            self.addCleanup(error.close)
             with self.subTest(status=status, code=code), patch.object(registry, "registry_token", return_value="token"), patch.object(registry, "registry_json", side_effect=error):
                 with self.assertRaises(urllib.error.HTTPError):
                     registry.package_tags()
@@ -110,6 +111,7 @@ class RegistryTagTests(unittest.TestCase):
     def test_later_page_failure_cannot_return_partial_tags(self):
         error = urllib.error.HTTPError("https://ghcr.io", 404, "Not Found", {},
                                       io.BytesIO(b'{"errors":[{"code":"NAME_UNKNOWN"}]}'))
+        self.addCleanup(error.close)
         pages = [({"name": registry.NAME, "tags": ["4.4.0-custom.1"]},
                   f'<{registry.TAGS_PATH}?n=100&last=4.4.0-custom.1>; rel="next"'), error]
         with patch.object(registry, "registry_token", return_value="token"), patch.object(registry, "registry_json", side_effect=pages):
@@ -247,6 +249,11 @@ class PublicationTests(unittest.TestCase):
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
+        # GITHUB_ACTIONS is set above, so the report policy prints real workflow
+        # commands. Capture them, or the CI log of this suite shows the simulated
+        # findings as error annotations on a green run.
+        self.stdout = io.StringIO()
+        self.enterContext(redirect_stdout(self.stdout))
 
     def test_failed_candidate_scan_cannot_publish_or_run_runtime(self):
         with patch.object(pipeline, "package_tags", return_value=[]), patch.object(pipeline, "scan", return_value=[scan_finding("1.1")]), patch.object(pipeline, "copy_image") as promote:
@@ -254,6 +261,7 @@ class PublicationTests(unittest.TestCase):
                 pipeline.pipeline("auto", force=True)
             promote.assert_not_called()
         self.assertFalse(any(command[:2] == ("bash", "tests/test-image.sh") for command in self.commands))
+        self.assertIn("::error title=Vulnerability publication policy::Candidate image: publication blocked", self.stdout.getvalue())
 
     def test_feature_branch_cannot_enter_the_publication_path(self):
         with patch.dict(pipeline.os.environ, {"GITHUB_REF": "refs/heads/feature"}):
@@ -286,6 +294,7 @@ class PublicationTests(unittest.TestCase):
                 pipeline.pipeline("auto", force=True)
             self.assertEqual(promote.call_count, 1)
             self.assertTrue(promote.call_args.args[1].endswith(":4.4.0-custom.1"))
+        self.assertIn("::error title=Vulnerability publication policy::Published image: publication blocked", self.stdout.getvalue())
 
     def test_rebuild_with_unfixed_findings_promotes_and_warns(self):
         (self.root / "build").mkdir()

@@ -57,6 +57,8 @@ def package_tags():
                 details = json.load(error)
                 codes = {entry.get("code") for entry in details.get("errors", [])}
                 if codes == {"NAME_UNKNOWN"}:
+                    # Handled here, so nothing else will close the error response.
+                    error.close()
                     return []
             raise
         values = page.get("tags")

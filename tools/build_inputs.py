@@ -86,6 +86,8 @@ def request_json(url):
                 retry = error.headers.get("Retry-After", "not provided")
                 guidance = ("Set GH_TOKEN/GITHUB_TOKEN or authenticate with gh auth login --hostname github.com."
                             if source == "anonymous" else "Wait for the indicated reset before retrying.")
+                # The body is consumed and the error is replaced, so close its response here.
+                error.close()
                 raise ValueError(
                     f"GitHub API rate limit exceeded (authentication: {source}; "
                     f"reset UTC: {reset_time}; retry-after seconds: {retry}). {guidance}"

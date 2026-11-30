@@ -81,8 +81,9 @@ class RetentionPolicyTests(unittest.TestCase):
             yield version(1)
             raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b"{}"))
         with patch.object(retention, "github_pages", side_effect=pages), patch.object(retention, "package_tags") as tags:
-            with self.assertRaises(urllib.error.HTTPError):
+            with self.assertRaises(urllib.error.HTTPError) as failure:
                 retention.list_versions()
+            failure.exception.close()
             tags.assert_not_called()
 
     def test_workflow_runs_are_fully_paginated(self):
@@ -123,6 +124,7 @@ class RetentionExecutionTests(unittest.TestCase):
 
     def test_api_permission_failure_is_not_a_successful_cleanup(self):
         error = urllib.error.HTTPError(retention.PACKAGE_URL, 403, "Denied", {}, io.BytesIO(b"{}"))
+        self.addCleanup(error.close)
         with patch.object(retention, "list_versions", side_effect=error), patch.object(retention, "delete_url") as delete:
             with self.assertRaises(urllib.error.HTTPError):
                 retention.cleanup()
@@ -144,6 +146,7 @@ class RetentionExecutionTests(unittest.TestCase):
     def test_deletion_failure_records_partial_result_and_stops(self):
         first, second = version(1, []), version(2, [])
         error = urllib.error.HTTPError(retention.PACKAGE_URL, 403, "Denied", {}, io.BytesIO(b"{}"))
+        self.addCleanup(error.close)
         with patch.object(retention, "list_versions", return_value=[]), patch.object(retention, "plan_versions", return_value=([], [first, second])), patch.object(retention, "list_runs", return_value=[]), patch.object(retention, "request_json", side_effect=[(first, ""), (second, "")]), patch.object(retention, "delete_url", side_effect=[None, error]):
             with self.assertRaises(urllib.error.HTTPError):
                 retention.cleanup()
