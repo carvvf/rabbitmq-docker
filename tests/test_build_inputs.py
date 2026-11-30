@@ -280,6 +280,18 @@ class PublicationTests(unittest.TestCase):
                 pipeline.pipeline("auto", force=True)
             promote.assert_not_called()
 
+    def test_orchestrator_qualification_failure_prevents_publication(self):
+        original = pipeline.run.side_effect
+        def fail_qualification(*args, **kwargs):
+            if args[:2] == ("bash", "tests/test-orchestrator-qualification.sh"):
+                raise subprocess.CalledProcessError(1, args)
+            return original(*args, **kwargs)
+        with patch.object(pipeline, "package_tags", return_value=[]), patch.object(pipeline, "scan", return_value=[]), patch.object(pipeline.run, "side_effect", fail_qualification), patch.object(pipeline, "copy_image") as promote:
+            with self.assertRaises(subprocess.CalledProcessError):
+                pipeline.pipeline("auto", force=True)
+            promote.assert_not_called()
+        self.assertIn(("bash", "tests/test-image.sh", pipeline.LOCAL_IMAGE, str(self.root / "build" / "inputs.json")), self.commands)
+
     def test_release_collision_is_detected_before_publication(self):
         with patch.object(pipeline, "package_tags", side_effect=[[], [], ["4.4.0-custom.1"]]), patch.object(pipeline, "scan", return_value=[]), patch.object(pipeline, "copy_image") as promote:
             with self.assertRaisesRegex(ValueError, "already exists"):

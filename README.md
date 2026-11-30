@@ -94,8 +94,8 @@ Offline validation commands, from this repository:
 ```bash
 /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
 /usr/bin/python3 -m tools.render_recipe --check
-bash -n tests/test-image.sh
-shellcheck tests/test-image.sh scripts/trivy/resolve-version.sh
+bash -n tests/test-image.sh tests/test-orchestrator-qualification.sh
+shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh scripts/trivy/resolve-version.sh
 hadolint Dockerfile
 actionlint -shellcheck= -pyflakes=
 ```
@@ -124,6 +124,15 @@ management authentication, verified TLS, AMQP publisher confirms, quorum-queue
 persistence after restart, and non-root execution with all capabilities dropped
 and management-only plugins mounted read-only. These are single-node image
 checks, not cluster rollout acceptance.
+
+`tests/test-orchestrator-qualification.sh` then repeats the checks
+`ragtime-rag-orch` runs before it deploys the broker, with its container
+restrictions (no network, read-only root, no capabilities, 256 MiB, 128
+processes): the release, OTP and OpenSSL lines and the source in the labels,
+the `rabbitmq` user and group as `999:999`, the broker tools and entrypoint,
+the rabbit application version, the OTP release and SSL application path the
+suite records, and `openssl version`. A candidate the suite would refuse is not
+published.
 
 ## CI and promotion
 

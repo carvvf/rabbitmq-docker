@@ -216,6 +216,9 @@ def pipeline(mode, force=False):
     reject_findings(scan(directory / "candidate.tar", directory / "trivy-candidate.json", trivy, archive=True))
     run("docker", "load", "--input", str(directory / "candidate.tar"))
     run("bash", "tests/test-image.sh", LOCAL_IMAGE, str(directory / "inputs.json"))
+    # The checks ragtime-rag-orch runs before it deploys the broker, so an image the suite
+    # would refuse never becomes `latest`.
+    run("bash", "tests/test-orchestrator-qualification.sh", LOCAL_IMAGE)
     run("docker", "run", "--rm", "-v", f"{directory}:/work", SKOPEO, "inspect", "oci-archive:/work/candidate.oci.tar", capture=True)
     if mode == "check":
         summary("Candidate passed scan and runtime tests; publication is disabled for this run.")
