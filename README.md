@@ -171,7 +171,9 @@ as a new package. Authentication failures, denied access, and later-page errors
 stop the run; repository code-write permissions are not used as a proxy for
 package-write access. The workflow needs `contents: read` and `packages: write`.
 
-New inputs, repository commit, official-image digest, missing active image,
+New inputs, a file the build reads changed since the active image's commit
+(anything but documentation, agent instructions, editor settings and the
+Renovate configuration), official-image digest, missing active image,
 HIGH/CRITICAL findings, or manual `force_rebuild` trigger a rebuild. A current
 clean image completes successfully without rebuilding.
 

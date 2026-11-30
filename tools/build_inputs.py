@@ -202,10 +202,38 @@ def next_version(version, tags):
     return f"{version}-custom.{max(numbers, default=0) + 1}"
 
 
-def needs_rebuild(inputs, active_labels, revision, findings=False, force=False):
+# Files no build reads: documentation, agent instructions, editor settings and the Renovate
+# configuration. A commit that changes only these leaves the active build current. Everything
+# else is an input, tests and workflows included: they validate the build, and a push to
+# master runs them only through a rebuild. Keep this list to files nothing in the build or
+# its validation reads.
+NON_IMAGE_PATHS = ("README.md", "AGENTS.md", "CLAUDE.md", "docs", ".vscode", ".claude",
+                   "renovate.json5", ".github/workflows/renovate.yml")
+
+
+def inputs_changed_since(commit, revision, run=subprocess.run):
+    """Whether a file outside NON_IMAGE_PATHS differs between the active build's commit and
+    `revision`. An empty, malformed or unreachable commit counts as changed: a doubt rebuilds."""
+    if commit == revision:
+        return False
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return True
+
+    def git(*arguments):
+        return run(["git", *arguments], cwd=ROOT, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=False).returncode
+
+    # A shallow checkout lacks the active build's commit; one commit is enough to compare trees.
+    if git("cat-file", "-e", commit + "^{commit}") and git("fetch", "--quiet", "--no-tags", "--depth=1", "origin", commit):
+        return True
+    excludes = [f":(exclude){path}" for path in NON_IMAGE_PATHS]
+    return git("diff", "--quiet", commit, revision, "--", ".", *excludes) != 0
+
+
+def needs_rebuild(inputs, active_labels, revision, findings=False, force=False, changed=inputs_changed_since):
     return (force or findings or active_labels is None
             or active_labels.get("io.github.carvvf.rabbitmq-docker.inputs.sha256") != fingerprint(inputs)
-            or active_labels.get("org.opencontainers.image.revision") != revision)
+            or changed(active_labels.get("org.opencontainers.image.revision"), revision))
 
 
 def main():

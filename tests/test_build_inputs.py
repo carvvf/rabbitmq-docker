@@ -210,6 +210,53 @@ class RebuildTests(unittest.TestCase):
         self.assertTrue(inputs.needs_rebuild({"input": 2}, labels, "revision"))
         self.assertTrue(inputs.needs_rebuild({"input": 1}, labels, "new-revision"))
         self.assertTrue(inputs.needs_rebuild({"input": 1}, None, "revision"))
+        # The commit check is delegated: another commit with the same inputs stays current.
+        labels = dict(labels, **{"org.opencontainers.image.revision": "a" * 40})
+        self.assertFalse(inputs.needs_rebuild({"input": 1}, labels, "b" * 40, changed=lambda commit, revision: False))
+        self.assertTrue(inputs.needs_rebuild({"input": 1}, labels, "b" * 40, changed=lambda commit, revision: True))
+
+
+class RepositoryInputTests(unittest.TestCase):
+    ACTIVE, HEAD = "a" * 40, "b" * 40
+
+    def git(self, cat_file=0, fetch=0, diff=0):
+        """A stand-in for git that records its calls and answers each subcommand as given."""
+        self.calls = []
+        answers = {"cat-file": cat_file, "fetch": fetch, "diff": diff}
+
+        def run(arguments, **kwargs):
+            self.calls.append(arguments)
+            return subprocess.CompletedProcess(arguments, answers[arguments[1]])
+        return run
+
+    def test_changes_only_to_files_no_build_reads_keep_the_active_build_current(self):
+        self.assertFalse(inputs.inputs_changed_since(self.ACTIVE, self.HEAD, run=self.git(diff=0)))
+        diff = self.calls[-1]
+        self.assertEqual(diff[:6], ["git", "diff", "--quiet", self.ACTIVE, self.HEAD, "--"])
+        for path in ("README.md", "docs", "renovate.json5", ".github/workflows/renovate.yml"):
+            self.assertIn(f":(exclude){path}", diff)
+        self.assertNotIn(":(exclude)tests", diff)
+
+    def test_a_changed_input_rebuilds(self):
+        self.assertTrue(inputs.inputs_changed_since(self.ACTIVE, self.HEAD, run=self.git(diff=1)))
+
+    def test_a_missing_commit_is_fetched_before_the_comparison(self):
+        self.assertFalse(inputs.inputs_changed_since(self.ACTIVE, self.HEAD, run=self.git(cat_file=1, fetch=0, diff=0)))
+        self.assertEqual([call[1] for call in self.calls], ["cat-file", "fetch", "diff"])
+
+    def test_an_unreachable_commit_rebuilds_without_comparing(self):
+        self.assertTrue(inputs.inputs_changed_since(self.ACTIVE, self.HEAD, run=self.git(cat_file=1, fetch=1)))
+        self.assertNotIn("diff", [call[1] for call in self.calls])
+
+    def test_a_missing_or_malformed_commit_rebuilds_without_git(self):
+        for commit in [None, "", "main", "A" * 40, "a" * 39, "--output=/tmp/x"]:
+            with self.subTest(commit=commit):
+                self.assertTrue(inputs.inputs_changed_since(commit, self.HEAD, run=self.git()))
+                self.assertEqual(self.calls, [])
+
+    def test_the_same_commit_is_current_without_git(self):
+        self.assertFalse(inputs.inputs_changed_since(self.HEAD, self.HEAD, run=self.git()))
+        self.assertEqual(self.calls, [])
 
 
 class BuildArgumentTests(unittest.TestCase):
