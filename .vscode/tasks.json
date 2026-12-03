@@ -53,7 +53,31 @@
         "--shell=bash",
         "-x",
         "tests/test-image.sh",
+        "tests/test-orchestrator-qualification.sh",
         "scripts/trivy/resolve-version.sh"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      "label": "Lint: POSIX shell scripts",
+      "type": "process",
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "--entrypoint",
+        "shellcheck",
+        "-v",
+        "${workspaceFolder}:/workspace:ro",
+        "-w",
+        "/workspace",
+        "koalaman/shellcheck-alpine:v0.10.0",
+        "--shell=sh",
+        "scripts/retry.sh"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -164,6 +188,46 @@
       "group": "test"
     },
     {
+      "label": "Test: package index retry",
+      "type": "process",
+      "command": "/usr/bin/python3",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_retry.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true,
+      "group": "test"
+    },
+    {
+      "label": "Test: transient retries",
+      "type": "process",
+      "command": "/usr/bin/python3",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_transient.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true,
+      "group": "test"
+    },
+    {
       "label": "Check: upstream recipe",
       "type": "process",
       "command": "/usr/bin/python3",
@@ -186,6 +250,26 @@
         "tests/test-image.sh",
         "rabbitmq-docker:candidate",
         "build/inputs.json"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true,
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      }
+    },
+    {
+      "label": "Test: orchestrator qualification",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "tests/test-orchestrator-qualification.sh",
+        "rabbitmq-docker:candidate"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -224,11 +308,15 @@
         "Test: build inputs",
         "Test: OCI evidence",
         "Test: retention policy",
+        "Test: package index retry",
+        "Test: transient retries",
         "Check: upstream recipe",
         "Lint: Dockerfile",
         "Lint: shell scripts",
+        "Lint: POSIX shell scripts",
         "Lint: GitHub Actions",
-        "Test: RabbitMQ runtime"
+        "Test: RabbitMQ runtime",
+        "Test: orchestrator qualification"
       ],
       "dependsOrder": "sequence",
       "group": {

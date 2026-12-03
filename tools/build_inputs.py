@@ -14,6 +14,8 @@ import subprocess
 import urllib.error
 import urllib.request
 
+from .transient import with_retries
+
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCER_VERSION = "0.1.0"
 # Release lines, the only copy of each. A new line is a reviewed change (AGENTS.md,
@@ -137,7 +139,8 @@ def asset(release, name):
 
 
 def image_digest(reference):
-    output = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", reference], text=True)
+    output = with_retries(f"Digest read of {reference}", lambda: subprocess.check_output(
+        ["docker", "buildx", "imagetools", "inspect", reference], text=True))
     match = re.search(r"^Digest:\s+(sha256:[0-9a-f]{64})\s*$", output, re.M)
     if not match:
         raise ValueError(f"Cannot resolve image digest: {reference}")

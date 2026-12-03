@@ -35,8 +35,11 @@ jobs:
       - name: Check shell scripts
         run: |
           bash -n tests/test-image.sh
+          bash -n tests/test-orchestrator-qualification.sh
           bash -n scripts/trivy/resolve-version.sh
-          shellcheck tests/test-image.sh scripts/trivy/resolve-version.sh
+          sh -n scripts/retry.sh
+          shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh \
+            scripts/trivy/resolve-version.sh scripts/retry.sh
       - name: Check Dockerfile
         run: |
           docker run --rm -i hadolint/hadolint:v2.14.0 < Dockerfile

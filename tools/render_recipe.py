@@ -51,6 +51,36 @@ def strengthen_shell(text):
     return text
 
 
+RETRY_MOUNT = "RUN --mount=type=bind,source=scripts/retry.sh,target=/mnt/retry.sh \\\n\tset -eux; \\\n"
+
+
+def retry_downloads(text):
+    """Route every apt download through scripts/retry.sh, mounted for the command only.
+
+    The index update, the upgrade and every install are retried with growing pauses while
+    a distribution mirror is mid-sync or the archive is unreachable for a few minutes, and
+    --error-on=any makes an unreachable source an error too, since apt only warns about it.
+    apt downloads every package before it unpacks any, so a repeated command starts from a
+    clean state. Each RUN instruction that uses the script mounts it.
+    """
+    old = '\tapt-get update; \\\n\tapt-get upgrade -y; \\\n'
+    if text.count(old) != 3:
+        raise ValueError(f"The reviewed recipe anchor changed: {old!r}")
+    text = text.replace(old, '\tsh /mnt/retry.sh apt-get update --error-on=any; \\\n\tsh /mnt/retry.sh apt-get upgrade -y; \\\n')
+    if text.count('\tapt-get install ') != 4:
+        raise ValueError("The reviewed recipe anchor changed: apt-get install")
+    text = text.replace('\tapt-get install ', '\tsh /mnt/retry.sh apt-get install ')
+    # An instruction ends where the next one starts at the beginning of a line; comment
+    # and continuation lines inside it start with "#" or a tab.
+    parts = re.split(r'(?m)^(?=[A-Z]+ )', text)
+    for index, part in enumerate(parts):
+        if '/mnt/retry.sh' in part:
+            if not part.startswith('RUN set -eux; \\\n'):
+                raise ValueError("An apt download outside a reviewed RUN set -eux instruction")
+            parts[index] = RETRY_MOUNT + part[len('RUN set -eux; \\\n'):]
+    return ''.join(parts)
+
+
 def render():
     verify_recipe()
     # The vendored recipe belongs to one RabbitMQ line: a new line needs its own
@@ -96,7 +126,7 @@ def render():
     management = management.replace('apt-get update; \\\n', 'test -n "$CACHEBUST"; \\\n\tapt-get update; \\\n\tapt-get upgrade -y; \\\n')
     text += '\n# Management extends this build, never an external RabbitMQ runtime.\nFROM rabbitmq-runtime AS management\nARG CACHEBUST\n' + management
     text += '\nCOPY vendor/docker-library-rabbitmq/LICENSE /licenses/docker-library-rabbitmq-MIT.txt\nCOPY build/licenses/ /licenses/rabbitmq/\nCOPY build/inputs.json /usr/share/rabbitmq-build/inputs.json\n'
-    return strengthen_shell(text)
+    return retry_downloads(strengthen_shell(text))
 
 
 if __name__ == '__main__':

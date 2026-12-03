@@ -18,12 +18,16 @@ import urllib.request
 from .build_inputs import ROOT, fingerprint, image_digest, needs_rebuild, next_version, resolve
 from .report_policy import evaluate_findings, parse_findings
 from .registry import package_tags
+from .transient import with_retries
 from .render_recipe import render
 from .oci_evidence import export_evidence
 
 IMAGE = "ghcr.io/carvvf/rabbitmq-docker"
 SKOPEO = "quay.io/skopeo/stable:v1.22.3"
 LOCAL_IMAGE = "rabbitmq-docker:candidate"
+# Pause after the first failed GHCR login or copy, in seconds; reads use RETRY_DELAY (30).
+# Pushes wait longer, since a failed upload has to start again.
+PUSH_RETRY_DELAY = 60
 
 
 def run(*args, capture=False, **kwargs):
@@ -116,8 +120,14 @@ def scan(image, report, trivy, archive=False):
                 "--db-repository", "ghcr.io/aquasecurity/trivy-db:2",
                 "--db-repository", "mirror.gcr.io/aquasec/trivy-db:2"]
     command += ["--input", "/candidate.tar"] if archive else ["--image-src", "remote", image]
-    with report.open("w") as output:
-        subprocess.run(command, stdout=output, check=True)
+
+    # A remote scan reads the image from GHCR, which can fail transiently, also after
+    # publication. Each attempt rewrites the report, so it holds one complete run.
+    def attempt():
+        with report.open("w") as output:
+            subprocess.run(command, stdout=output, check=True)
+
+    with_retries(f"Trivy scan of {image}", attempt)
     return scan_findings(json.loads(report.read_text()))
 
 
@@ -142,7 +152,9 @@ def reject_findings(findings, context="Candidate image", observe=False):
 def copy_image(source, target, directory):
     command = ["docker", "run", "--rm", "-v", f"{directory}:/work", "-e", "REGISTRY_AUTH_FILE=/work/auth.json", SKOPEO,
                "copy", "--all", "--preserve-digests", "--retry-times", "5", source, target]
-    run(*command)
+    # skopeo's --retry-times waits seconds; GHCR can fail for minutes. Repeating the copy
+    # pushes the same index again and skips the blobs the registry already holds.
+    with_retries(f"Copy to {target}", lambda: run(*command), delay=PUSH_RETRY_DELAY)
 
 
 def export_docker_archive(directory):
@@ -162,7 +174,11 @@ def export_docker_archive(directory):
 def verify_platform(reference, digest=None):
     if digest is not None and image_digest(reference) != digest:
         raise ValueError("Published index digest differs from the validated release")
-    manifest = json.loads(run("docker", "buildx", "imagetools", "inspect", "--raw", reference, capture=True).stdout)
+    # The read is retried, also through GHCR serving a just-pushed tag late; the platform
+    # check is not.
+    raw = with_retries(f"Manifest read of {reference}", lambda: run(
+        "docker", "buildx", "imagetools", "inspect", "--raw", reference, capture=True).stdout)
+    manifest = json.loads(raw)
     platforms = [m["platform"] for m in manifest["manifests"] if m.get("platform", {}).get("os") != "unknown"]
     if len(platforms) != 1 or platforms[0].get("os") != "linux" or platforms[0].get("architecture") != "amd64":
         raise ValueError("The published image must contain exactly linux/amd64, excluding attestations")
@@ -193,7 +209,7 @@ def pipeline(mode, force=False):
         findings = []
         if "latest" in tags:
             active = IMAGE + "@" + image_digest(IMAGE + ":latest")
-            run("docker", "pull", "--platform", "linux/amd64", active)
+            with_retries(f"Pull of {active}", lambda: run("docker", "pull", "--platform", "linux/amd64", active))
             labels = json.loads(run("docker", "image", "inspect", active, "--format", "{{json .Config.Labels}}", capture=True).stdout)
             findings = scan(active, directory / "trivy-active.json", trivy)
             reject_findings(findings, "Active image", observe=True)
@@ -228,8 +244,11 @@ def pipeline(mode, force=False):
     token = os.environ["GH_TOKEN"]
     auth = directory / "auth.json"
     try:
-        run("docker", "run", "--rm", "-i", "-v", f"{directory}:/work", "-e", "REGISTRY_AUTH_FILE=/work/auth.json",
-            SKOPEO, "login", "--username", os.environ.get("GITHUB_ACTOR", "carvvf"), "--password-stdin", "ghcr.io", input=token + "\n")
+        # skopeo login does not retry; every attempt gets the token on standard input again.
+        with_retries("GHCR login", lambda: run(
+            "docker", "run", "--rm", "-i", "-v", f"{directory}:/work", "-e", "REGISTRY_AUTH_FILE=/work/auth.json",
+            SKOPEO, "login", "--username", os.environ.get("GITHUB_ACTOR", "carvvf"), "--password-stdin", "ghcr.io",
+            input=token + "\n"), delay=PUSH_RETRY_DELAY)
         release = IMAGE + ":" + version
         copy_image("oci-archive:/work/candidate.oci.tar", "docker://" + release, directory)
         verify_platform(release)

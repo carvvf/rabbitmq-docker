@@ -16,11 +16,12 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG BUILDKIT_SBOM_SCAN_STAGE=true
 ARG CACHEBUST
 
-RUN set -eux; \
+RUN --mount=type=bind,source=scripts/retry.sh,target=/mnt/retry.sh \
+	set -eux; \
 	test -n "$CACHEBUST"; \
-	apt-get update; \
-	apt-get upgrade -y; \
-	apt-get install -y --no-install-recommends \
+	sh /mnt/retry.sh apt-get update --error-on=any; \
+	sh /mnt/retry.sh apt-get upgrade -y; \
+	sh /mnt/retry.sh apt-get install -y --no-install-recommends \
 		build-essential="$(apt-cache policy build-essential | awk '$1 == "Candidate:" { print $2 }')" \
 		ca-certificates="$(apt-cache policy ca-certificates | awk '$1 == "Candidate:" { print $2 }')" \
 		gnupg="$(apt-cache policy gnupg | awk '$1 == "Candidate:" { print $2 }')" \
@@ -270,12 +271,13 @@ ENV RABBITMQ_HOME=/opt/rabbitmq
 ENV PATH=$RABBITMQ_HOME/sbin:$PATH
 
 # Install RabbitMQ
-RUN set -eux; \
+RUN --mount=type=bind,source=scripts/retry.sh,target=/mnt/retry.sh \
+	set -eux; \
 	export DEBIAN_FRONTEND=noninteractive; \
 	test -n "$CACHEBUST"; \
-	apt-get update; \
-	apt-get upgrade -y; \
-	apt-get install --yes --no-install-recommends \
+	sh /mnt/retry.sh apt-get update --error-on=any; \
+	sh /mnt/retry.sh apt-get upgrade -y; \
+	sh /mnt/retry.sh apt-get install --yes --no-install-recommends \
 		ca-certificates="$(apt-cache policy ca-certificates | awk '$1 == "Candidate:" { print $2 }')" \
 # grab gosu for easy step-down from root
 		gosu="$(apt-cache policy gosu | awk '$1 == "Candidate:" { print $2 }')" \
@@ -287,7 +289,7 @@ RUN set -eux; \
 	\
 	savedAptMark="$(apt-mark showmanual)"; \
 	mapfile -t savedAptMark <<< "$savedAptMark"; \
-	apt-get install --yes --no-install-recommends \
+	sh /mnt/retry.sh apt-get install --yes --no-install-recommends \
 		gnupg="$(apt-cache policy gnupg | awk '$1 == "Candidate:" { print $2 }')" \
 		wget="$(apt-cache policy wget | awk '$1 == "Candidate:" { print $2 }')" \
 		xz-utils="$(apt-cache policy xz-utils | awk '$1 == "Candidate:" { print $2 }')" \
@@ -369,7 +371,8 @@ RUN set -eux; \
 # make sure the metrics collector is re-enabled (disabled in the base image for Prometheus-style metrics by default)
 	rm -f /etc/rabbitmq/conf.d/20-management_agent.disable_metrics_collector.conf
 
-RUN set -eux; \
+RUN --mount=type=bind,source=scripts/retry.sh,target=/mnt/retry.sh \
+	set -eux; \
 	arch="$(dpkg --print-architecture)"; \
 	case "$arch" in \
 		'amd64') url='https://github.com/rabbitmq/rabbitmqadmin-ng/releases/download/v2.35.0/rabbitmqadmin-2.35.0-x86_64-unknown-linux-gnu'; digest='31887e0dc96e7654a9dfa007182af1281ee2fd4045de011ca1af72b0b962df51' ;; \
@@ -380,9 +383,9 @@ RUN set -eux; \
 	savedAptMark="$(apt-mark showmanual)"; \
 	mapfile -t savedAptMark <<< "$savedAptMark"; \
 	test -n "$CACHEBUST"; \
-	apt-get update; \
-	apt-get upgrade -y; \
-	apt-get install -y --no-install-recommends ca-certificates="$(apt-cache policy ca-certificates | awk '$1 == "Candidate:" { print $2 }')" wget="$(apt-cache policy wget | awk '$1 == "Candidate:" { print $2 }')"; \
+	sh /mnt/retry.sh apt-get update --error-on=any; \
+	sh /mnt/retry.sh apt-get upgrade -y; \
+	sh /mnt/retry.sh apt-get install -y --no-install-recommends ca-certificates="$(apt-cache policy ca-certificates | awk '$1 == "Candidate:" { print $2 }')" wget="$(apt-cache policy wget | awk '$1 == "Candidate:" { print $2 }')"; \
 	\
 	wget --progress=dot:giga -O /usr/local/bin/rabbitmqadmin "$url"; \
 	echo "$digest */usr/local/bin/rabbitmqadmin" | sha256sum --strict --check -; \

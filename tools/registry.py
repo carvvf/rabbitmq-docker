@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 
 from .build_inputs import github_authentication
+from .transient import with_retries
 
 NAME = "carvvf/rabbitmq-docker"
 TAGS_PATH = f"/v2/{NAME}/tags/list"
@@ -19,8 +20,14 @@ def registry_json(url, authorization):
     if parsed.scheme != "https" or parsed.netloc != "ghcr.io":
         raise ValueError("Registry credentials may only be sent to https://ghcr.io")
     request = urllib.request.Request(url, headers={"Authorization": authorization, "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return json.load(response), response.headers.get("Link", "")
+
+    def attempt():
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.load(response), response.headers.get("Link", "")
+
+    # A 5xx answer or a broken connection is retried; NAME_UNKNOWN and refusals reach
+    # the caller at once, so bootstrap detection is unchanged.
+    return with_retries(f"GHCR request {parsed.path}", attempt)
 
 
 def registry_token():

@@ -49,6 +49,14 @@ Ubuntu stages that install packages also upgrade installed packages.
 unchanged base digest. Apt cannot update the privately compiled OpenSSL and
 OTP copies under `/opt`; those updates require recompilation.
 
+Every apt download goes through `scripts/retry.sh`, which the renderer mounts
+for the command only: the index update (with `--error-on=any`, since apt only
+warns about an unreachable source), the upgrade and each install are retried up
+to five times, with pauses of 30, 60, 90 and 120 seconds, while a mirror is
+mid-sync or the archive is unreachable for a few minutes. apt downloads every
+package before it unpacks any, so a repeated command starts from a clean state;
+a failure that outlasts every attempt still fails the build.
+
 ## Runtime and image identity
 
 Preserved upstream behavior includes entrypoint, `rabbitmq-server` command,
@@ -95,7 +103,8 @@ Offline validation commands, from this repository:
 /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
 /usr/bin/python3 -m tools.render_recipe --check
 bash -n tests/test-image.sh tests/test-orchestrator-qualification.sh
-shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh scripts/trivy/resolve-version.sh
+sh -n scripts/retry.sh
+shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh scripts/trivy/resolve-version.sh scripts/retry.sh
 hadolint Dockerfile
 actionlint -shellcheck= -pyflakes=
 ```
@@ -201,6 +210,17 @@ in the job summary and retained scan reports. Scanner failures and missing,
 malformed, or incomplete reports remain errors. See the
 [CI vulnerability publication policy](docs/ci-security-policy.md). Image deletion
 is restricted to the retention workflow described below.
+
+Registry operations are retried while GHCR fails transiently (a 5xx answer, a
+broken connection, a failed command), as during the GHCR outage of 2026-12-02:
+the tag and digest reads, the active image pull, the remote Trivy scans, the
+login, the copies and the manifest reads of the verification steps. Each runs up
+to five times (`RETRY_ATTEMPTS`), with pauses of 30, 60, 90 and 120 seconds
+(`RETRY_DELAY`), doubled for the login and the copies, so an outage of a few
+minutes right after the immutable push no longer fails the run. A repeated scan
+rewrites its report. `404 NAME_UNKNOWN`, authentication refusals and validation
+failures are not retried, and a failure that outlasts every attempt still fails
+the run.
 
 Input inventory, build metadata, SBOM, provenance, scan JSON, and runtime logs
 are retained as CI artifacts for 14 days. Credentials and image archives are
