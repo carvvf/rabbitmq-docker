@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from tools import pipeline
 from tools import registry
+from tools import retention
 from tools import transient
 
 
@@ -170,6 +171,38 @@ class PipelineRetryTests(unittest.TestCase):
             self.assertEqual(json.loads(report.read_text()), CLEAN_REPORT)
         self.assertEqual(findings, [])
         self.assertEqual(len(attempts), 2)
+
+
+class RetentionManifestRetryTests(unittest.TestCase):
+    def setUp(self):
+        environment = patch.dict(os.environ, {"RETRY_ATTEMPTS": "3", "RETRY_DELAY": "0"})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_manifest_closure_read_recovers_after_a_registry_failure(self):
+        child = "sha256:" + "2" * 64
+        index = json.dumps({"schemaVersion": 2, "manifests": [{"digest": child}]})
+        run = Flaky([subprocess.CalledProcessError(1, "docker")],
+                    subprocess.CompletedProcess([], 0, index))
+        with patch.object(retention, "run", side_effect=run), redirect_stderr(io.StringIO()):
+            self.assertEqual(retention.manifest_children("sha256:" + "1" * 64), [child])
+        self.assertEqual(run.calls, 2)
+
+    def test_exhausted_manifest_reads_propagate_the_registry_error(self):
+        error = subprocess.CalledProcessError(1, "docker")
+        run = Flaky([error] * 3)
+        with patch.object(retention, "run", side_effect=run), redirect_stderr(io.StringIO()):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                retention.manifest_children("sha256:" + "1" * 64)
+        self.assertIs(caught.exception, error)
+        self.assertEqual(run.calls, 3)
+
+    def test_manifest_validation_is_not_retried(self):
+        run = Flaky([], subprocess.CompletedProcess([], 0, '{"schemaVersion": 1}'))
+        with patch.object(retention, "run", side_effect=run):
+            with self.assertRaisesRegex(ValueError, "Unsupported manifest schema"):
+                retention.manifest_children("sha256:" + "1" * 64)
+        self.assertEqual(run.calls, 1)
 
 
 if __name__ == "__main__":

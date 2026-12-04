@@ -214,13 +214,16 @@ is restricted to the retention workflow described below.
 Registry operations are retried while GHCR fails transiently (a 5xx answer, a
 broken connection, a failed command), as during the GHCR outage of 2026-12-02:
 the tag and digest reads, the active image pull, the remote Trivy scans, the
-login, the copies and the manifest reads of the verification steps. Each runs up
-to five times (`RETRY_ATTEMPTS`), with pauses of 30, 60, 90 and 120 seconds
+login, the copies and the manifest reads of the verification and retention steps.
+Each runs up to five times (`RETRY_ATTEMPTS`), with pauses of 30, 60, 90 and 120 seconds
 (`RETRY_DELAY`), doubled for the login and the copies, so an outage of a few
 minutes right after the immutable push no longer fails the run. A repeated scan
 rewrites its report. `404 NAME_UNKNOWN`, authentication refusals and validation
 failures are not retried, and a failure that outlasts every attempt still fails
 the run.
+
+Retention completes all manifest reads before planning deletions; exhausted retries
+or invalid manifest data stop cleanup before any resource is deleted.
 
 Input inventory, build metadata, SBOM, provenance, scan JSON, and runtime logs
 are retained as CI artifacts for 14 days. Credentials and image archives are

@@ -15,6 +15,7 @@ import urllib.request
 from .build_inputs import ROOT, PRODUCER_VERSION, github_authentication, github_pages, request_json
 from .pipeline import IMAGE, run, summary
 from .registry import package_tags
+from .transient import with_retries
 
 PACKAGE_URL = "https://api.github.com/users/carvvf/packages/container/rabbitmq-docker/versions"
 RUNS_URL = "https://api.github.com/repos/carvvf/rabbitmq-docker/actions/runs"
@@ -40,7 +41,11 @@ def activity(item):
 
 
 def manifest_children(digest):
-    raw = run("docker", "buildx", "imagetools", "inspect", "--raw", IMAGE + "@" + digest, capture=True).stdout
+    # Complete the manifest closure before planning any deletion. Retry only the
+    # registry read; invalid manifests and exhausted retries still stop cleanup.
+    reference = IMAGE + "@" + digest
+    raw = with_retries(f"Retention manifest read of {reference}", lambda: run(
+        "docker", "buildx", "imagetools", "inspect", "--raw", reference, capture=True).stdout)
     document = json.loads(raw)
     if document.get("schemaVersion") != 2:
         raise ValueError("Unsupported manifest schema during retention planning")
