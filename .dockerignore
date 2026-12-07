@@ -3,5 +3,6 @@
 build/*
 !build/inputs.json
 !build/licenses/
+!build/native-patch/
 tests
 **/__pycache__

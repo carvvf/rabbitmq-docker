@@ -36,9 +36,11 @@ jobs:
         run: |
           bash -n tests/test-image.sh
           bash -n tests/test-orchestrator-qualification.sh
+          bash -n tests/test-stream-recovery.sh scripts/compile-native-patch.sh
           bash -n scripts/trivy/resolve-version.sh
           sh -n scripts/retry.sh
           shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh \
+            tests/test-stream-recovery.sh scripts/compile-native-patch.sh \
             scripts/trivy/resolve-version.sh scripts/retry.sh
       - name: Check Dockerfile
         run: |
@@ -74,6 +76,7 @@ jobs:
             build/runtime-*.log
             build/sbom.json
             build/provenance.json
+            build/rabbitmq-stream-test-*/
           retention-days: 14
 
   publish:
@@ -117,6 +120,7 @@ jobs:
             build/runtime-*.log
             build/sbom.json
             build/provenance.json
+            build/rabbitmq-stream-test-*/
           retention-days: 14
 
   # ci.yml also runs from the daily scan; the configuration only changes in pull requests.

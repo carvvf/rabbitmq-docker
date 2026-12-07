@@ -1,0 +1,15 @@
+--- a/rabbit_stream_coordinator.erl
++++ b/rabbit_stream_coordinator.erl
+@@ -637,7 +637,11 @@
+                single_active_consumer = SacState0 } = State) ->
+     Effects0 = case Reason of
+                    noconnection ->
+-                       [{monitor, node, node(Pid)}];
++                       %% nodeup can precede this delayed process notification.
++                       %% Refresh the existing Ra machine monitor to sample the
++                       %% current connection state and re-drive replica recovery.
++                       [{demonitor, node, node(Pid)},
++                        {monitor, node, node(Pid)}];
+                    _ ->
+                        []
+                end,

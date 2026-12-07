@@ -1,0 +1,14 @@
+{
+  "id": "stream-monitor-refresh-v1",
+  "rabbitmq_version": "4.4.1",
+  "rabbitmq_revision": "aa914c53d2f40f4be3d3a8738d0d5018ea1537e4",
+  "ra_version": "3.2.0",
+  "machine_version": 9,
+  "patch": "patches/stream-monitor-refresh.patch",
+  "patch_sha256": "bfc88ed7149126b4273bee29d40ae6a433ebcf4e2069afaf82c0d8da72156527",
+  "sources": {
+    "rabbit_stream_coordinator.erl": "10ccd0abc8c9b3dc03f42d1cb4d951c9852a47f5c39fe8c11c32d87647e99446",
+    "rabbit_stream_coordinator.hrl": "3e85276a6da159e66200239457644fb0ba25f15dbac07cecd5918f70f8f50806"
+  },
+  "result_sha256": "2b4e6c2799759f5eb9e25b1e54f046fd35b5ebcab10bd04ce6d31cca1c1447d8"
+}
