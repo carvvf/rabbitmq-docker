@@ -124,7 +124,23 @@ def render():
     text = replace_once(text, 'COPY docker-entrypoint.sh /usr/local/bin/', 'COPY --chmod=775 ' + recipe + '/docker-entrypoint.sh /usr/local/bin/')
     management = (vendor / 'management/Dockerfile').read_text().split(f'FROM rabbitmq:{RABBITMQ_SERIES}', 1)[1]
     management = management.replace('apt-get update; \\\n', 'test -n "$CACHEBUST"; \\\n\tapt-get update; \\\n\tapt-get upgrade -y; \\\n')
-    text += '\n# Management extends this build, never an external RabbitMQ runtime.\nFROM rabbitmq-runtime AS management\nARG CACHEBUST\n' + management
+    text += (
+        '\n# Compile the reviewed source correction against this exact verified runtime.\n'
+        'FROM rabbitmq-runtime AS native-patch-builder\n'
+        'ARG OTP_VERSION\n'
+        'COPY --from=erlang-builder /usr/local/src/otp-${OTP_VERSION}/lib/kernel/include/ /native-otp-kernel-include/\n'
+        'COPY build/native-patch/ /usr/local/src/native-patch/\n'
+        'COPY --chmod=775 scripts/compile-native-patch.sh /usr/local/bin/compile-native-patch\n'
+        'RUN kernelDir="$(erl +S 1:1 -noshell -eval \'io:format("~s", [code:lib_dir(kernel)]), halt().\')" '
+        '&& cp -a /native-otp-kernel-include "$kernelDir/include" '
+        '&& compile-native-patch /usr/local/src/native-patch /native-patch\n'
+        '\n# Management extends this build, never an external RabbitMQ runtime.\n'
+        'FROM rabbitmq-runtime AS management\nARG CACHEBUST\n'
+        'COPY --from=native-patch-builder /native-patch/patched/rabbit_stream_coordinator.beam '
+        '/opt/rabbitmq/plugins/rabbit-${RABBITMQ_VERSION}/ebin/rabbit_stream_coordinator.beam\n'
+        'COPY --from=native-patch-builder /native-patch/original/ /usr/share/rabbitmq-build/native-patch/original/\n'
+        'COPY build/native-patch/ /usr/share/rabbitmq-build/native-patch/source/\n'
+    ) + management
     text += '\nCOPY vendor/docker-library-rabbitmq/LICENSE /licenses/docker-library-rabbitmq-MIT.txt\nCOPY build/licenses/ /licenses/rabbitmq/\nCOPY build/inputs.json /usr/share/rabbitmq-build/inputs.json\n'
     return retry_downloads(strengthen_shell(text))
 

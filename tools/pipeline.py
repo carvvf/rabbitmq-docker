@@ -21,6 +21,7 @@ from .registry import package_tags
 from .transient import with_retries
 from .render_recipe import render
 from .oci_evidence import export_evidence
+from .native_patch import prepare_patch
 
 IMAGE = "ghcr.io/carvvf/rabbitmq-docker"
 SKOPEO = "quay.io/skopeo/stable:v1.22.3"
@@ -61,6 +62,7 @@ def prepare(inputs, directory):
     (directory / "inputs.json").write_text(json.dumps(inputs, indent=2) + "\n")
     licenses = directory / "licenses"
     licenses.mkdir(exist_ok=True)
+    prepare_patch(inputs, directory, download)
     for component in ["openssl", "rabbitmq"]:
         signature = inputs[component]["signature"]
         verify_checksum(download(signature["url"]), signature["sha256"])
@@ -100,6 +102,8 @@ def build_arguments(inputs, version, revision, cachebust, created):
         "io.github.carvvf.rabbitmq-docker.recipe.revision": inputs["recipe_revision"],
         "io.github.carvvf.rabbitmq-docker.official.digest": inputs["official_digest"],
         "io.github.carvvf.rabbitmq-docker.ubuntu.digest": inputs["ubuntu_digest"],
+        "io.github.carvvf.rabbitmq-docker.native-patch.id": inputs["native_patch"]["id"],
+        "io.github.carvvf.rabbitmq-docker.native-patch.sha256": inputs["native_patch"]["patch_sha256"],
     }
     for component in ["rabbitmq", "openssl", "otp"]:
         labels[f"io.github.carvvf.rabbitmq-docker.{component}.revision"] = inputs[component]["revision"]
@@ -231,10 +235,12 @@ def pipeline(mode, force=False):
     export_docker_archive(directory)
     reject_findings(scan(directory / "candidate.tar", directory / "trivy-candidate.json", trivy, archive=True))
     run("docker", "load", "--input", str(directory / "candidate.tar"))
+    run("bash", "tests/test-stream-recovery.sh", LOCAL_IMAGE)
     run("bash", "tests/test-image.sh", LOCAL_IMAGE, str(directory / "inputs.json"))
     # The checks ragtime-rag-orch runs before it deploys the broker, so an image the suite
     # would refuse never becomes `latest`.
     run("bash", "tests/test-orchestrator-qualification.sh", LOCAL_IMAGE)
+    run(sys.executable, "tests/stream_cluster.py", LOCAL_IMAGE)
     run("docker", "run", "--rm", "-v", f"{directory}:/work", SKOPEO, "inspect", "oci-archive:/work/candidate.oci.tar", capture=True)
     if mode == "check":
         summary("Candidate passed scan and runtime tests; publication is disabled for this run.")

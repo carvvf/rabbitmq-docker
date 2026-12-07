@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 
 from .transient import with_retries
+from .native_patch import patch_input
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCER_VERSION = "0.1.0"
@@ -180,6 +181,7 @@ def resolve():
         if not re.fullmatch(r"[0-9a-f]{40}", commit["sha"]):
             raise ValueError("Invalid source revision")
         result[component] = dict(data, version=version, tag=release["tag_name"], revision=commit["sha"])
+    result["native_patch"] = patch_input(result["rabbitmq"])
     result["ubuntu_digest"] = image_digest("ubuntu:26.04")
     result["official_digest"] = image_digest(f"rabbitmq:{RABBITMQ_SERIES}-management")
     recipe_versions = json.loads((ROOT / "vendor/docker-library-rabbitmq/versions.json").read_text())[RABBITMQ_SERIES]

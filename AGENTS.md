@@ -4,7 +4,10 @@
 
 This repository rebuilds the official Docker Library RabbitMQ management recipe
 for `linux/amd64`, using current patches within reviewed release lines. It is an
-image-packaging repository, not a fork of RabbitMQ server. The image is intended
+image-packaging repository. The explicitly approved native correction under
+`patches/stream-monitor-refresh.json` is the only exception to using unmodified
+RabbitMQ server modules. Any further native correction requires separate review
+and confirmation under the release policy below. The image is intended
 for public distribution as `ghcr.io/carvvf/rabbitmq-docker`.
 
 ## Language and communication
@@ -50,8 +53,12 @@ for public distribution as `ghcr.io/carvvf/rabbitmq-docker`.
 ## Security and supply chain
 
 1. Build OpenSSL and OTP from verified sources and install the verified official
-   RabbitMQ generic release. Retain upstream signature checks and published
-   SHA-256 checksums. Never silently fall back after resolution failure.
+   RabbitMQ generic release. Apply only the explicitly reviewed stream monitor
+   correction, compiling its checksum-locked upstream source against the same
+   runtime and verified OTP headers. Retain source, patch and result hashes,
+   original source and licenses. Retain upstream signature checks and published
+   SHA-256 checksums. A new upstream release requires patch review before building;
+   never silently omit or carry the correction forward after resolution failure.
 2. Resolve inputs once per operation and record source revisions, recipe commit,
    base and official-image digests, component versions, and checksums. Do not
    substitute inputs between qualification and publication.

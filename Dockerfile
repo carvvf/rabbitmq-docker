@@ -360,10 +360,21 @@ ENTRYPOINT ["docker-entrypoint.sh"]
 EXPOSE 4369 5671 5672 15691 15692 25672
 CMD ["rabbitmq-server"]
 
+# Compile the reviewed source correction against this exact verified runtime.
+FROM rabbitmq-runtime AS native-patch-builder
+ARG OTP_VERSION
+COPY --from=erlang-builder /usr/local/src/otp-${OTP_VERSION}/lib/kernel/include/ /native-otp-kernel-include/
+COPY build/native-patch/ /usr/local/src/native-patch/
+COPY --chmod=775 scripts/compile-native-patch.sh /usr/local/bin/compile-native-patch
+RUN kernelDir="$(erl +S 1:1 -noshell -eval 'io:format("~s", [code:lib_dir(kernel)]), halt().')" && cp -a /native-otp-kernel-include "$kernelDir/include" && compile-native-patch /usr/local/src/native-patch /native-patch
+
 # Management extends this build, never an external RabbitMQ runtime.
 FROM rabbitmq-runtime AS management
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG CACHEBUST
+COPY --from=native-patch-builder /native-patch/patched/rabbit_stream_coordinator.beam /opt/rabbitmq/plugins/rabbit-${RABBITMQ_VERSION}/ebin/rabbit_stream_coordinator.beam
+COPY --from=native-patch-builder /native-patch/original/ /usr/share/rabbitmq-build/native-patch/original/
+COPY build/native-patch/ /usr/share/rabbitmq-build/native-patch/source/
 
 
 RUN set -eux; \

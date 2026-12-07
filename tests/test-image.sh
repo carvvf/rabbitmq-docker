@@ -25,7 +25,7 @@ cleanup() {
   exit "$result"
 }
 mkdir -p "$repo_root/build"
-docker build --tag "$client" "$repo_root/tests/client"
+docker build --load --tag "$client" "$repo_root/tests/client"
 docker network create --internal "$network" >/dev/null
 docker volume create "$volume" >/dev/null
 trap cleanup EXIT

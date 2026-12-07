@@ -7,9 +7,11 @@
 This repository prepares a `linux/amd64` management image derived from the
 official Docker Library RabbitMQ recipe. It compiles patched OpenSSL and
 Erlang/OTP, installs the official RabbitMQ generic release, refreshes Ubuntu
-packages, and qualifies the image before publication to
-`ghcr.io/carvvf/rabbitmq-docker`. This is an image-packaging repository, not a
-RabbitMQ source fork or a deployment tool. Implementation is not evidence of
+packages, applies the explicitly reviewed native stream monitor correction, and
+qualifies the image before publication to
+`ghcr.io/carvvf/rabbitmq-docker`. This is an image-packaging repository with one
+bounded native correction, described in [native stream recovery](docs/native-stream-recovery.md).
+It is not a deployment tool. Implementation is not evidence of
 a successful build, public GHCR access, or acceptance on a live cluster.
 
 ## Reviewed release policy
@@ -87,7 +89,7 @@ cluster upgrade or rollback safety.
 ## Local preparation and checks
 
 Requirements: system Python 3 with its standard library, Bash, Git, Docker
-with Buildx and a running Linux daemon, OpenSSL CLI, GNU `timeout`, and outbound HTTPS.
+with Buildx and a running Linux daemon, OpenSSL CLI, GNU `patch` and `timeout`, and outbound HTTPS.
 The GitHub CLI is optional when a token is supplied. API authentication uses `GH_TOKEN`, then
 `GITHUB_TOKEN`, then an existing `gh` login for `github.com`. CLI credentials
 are read once per process into memory and never printed or written to files.
@@ -103,8 +105,10 @@ Offline validation commands, from this repository:
 /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py'
 /usr/bin/python3 -m tools.render_recipe --check
 bash -n tests/test-image.sh tests/test-orchestrator-qualification.sh
+bash -n tests/test-stream-recovery.sh scripts/compile-native-patch.sh
 sh -n scripts/retry.sh
 shellcheck tests/test-image.sh tests/test-orchestrator-qualification.sh scripts/trivy/resolve-version.sh scripts/retry.sh
+shellcheck tests/test-stream-recovery.sh scripts/compile-native-patch.sh
 hadolint Dockerfile
 actionlint -shellcheck= -pyflakes=
 ```
@@ -118,6 +122,17 @@ An intentional full local build, scan, and runtime qualification is:
 ```bash
 /usr/bin/python3 -m tools.pipeline check
 ```
+
+Select a Buildx builder with the OCI exporter. If the default Docker driver does
+not provide it, create a dedicated builder once, then select it for each run:
+
+```bash
+docker buildx create --name rabbitmq-native-qualification --driver docker-container
+BUILDX_BUILDER=rabbitmq-native-qualification /usr/bin/python3 -m tools.pipeline check
+```
+
+The disposable runtime client builds explicitly load their output into the Docker
+daemon even when the parent pipeline uses this separate OCI builder.
 
 It never publishes. It resolves inputs once, builds an OCI candidate with
 SBOM/provenance, converts it for Trivy and Docker, and tests that same candidate.
@@ -133,6 +148,14 @@ management authentication, verified TLS, AMQP publisher confirms, quorum-queue
 persistence after restart, and non-root execution with all capabilities dropped
 and management-only plugins mounted read-only. These are single-node image
 checks, not cluster rollout acceptance.
+
+Native correction qualification additionally runs
+`bash tests/test-stream-recovery.sh rabbitmq-docker:candidate` and
+`/usr/bin/python3 tests/stream_cluster.py rabbitmq-docker:candidate`.
+The latter owns a disposable three-broker TLS cluster, compares original/corrected
+binary coexistence during a rolling update, and verifies confirmed message histories
+through repeated abrupt replica stops and returns. Its reports and native logs remain
+under `build/rabbitmq-stream-test-*/`. It neither publishes nor changes a retained suite.
 
 `tests/test-orchestrator-qualification.sh` then repeats the checks
 `ragtime-rag-orch` runs before it deploys the broker, with its container
@@ -214,13 +237,16 @@ is restricted to the retention workflow described below.
 Registry operations are retried while GHCR fails transiently (a 5xx answer, a
 broken connection, a failed command), as during the GHCR outage of 2026-12-02:
 the tag and digest reads, the active image pull, the remote Trivy scans, the
-login, the copies and the manifest reads of the verification steps. Each runs up
-to five times (`RETRY_ATTEMPTS`), with pauses of 30, 60, 90 and 120 seconds
+login, the copies and the manifest reads of the verification and retention steps.
+Each runs up to five times (`RETRY_ATTEMPTS`), with pauses of 30, 60, 90 and 120 seconds
 (`RETRY_DELAY`), doubled for the login and the copies, so an outage of a few
 minutes right after the immutable push no longer fails the run. A repeated scan
 rewrites its report. `404 NAME_UNKNOWN`, authentication refusals and validation
 failures are not retried, and a failure that outlasts every attempt still fails
 the run.
+
+Retention completes all manifest reads before planning deletions; exhausted retries
+or invalid manifest data stop cleanup before any resource is deleted.
 
 Input inventory, build metadata, SBOM, provenance, scan JSON, and runtime logs
 are retained as CI artifacts for 14 days. Credentials and image archives are

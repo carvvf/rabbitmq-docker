@@ -54,7 +54,9 @@
         "-x",
         "tests/test-image.sh",
         "tests/test-orchestrator-qualification.sh",
-        "scripts/trivy/resolve-version.sh"
+        "scripts/trivy/resolve-version.sh",
+        "tests/test-stream-recovery.sh",
+        "scripts/compile-native-patch.sh"
       ],
       "options": {
         "cwd": "${workspaceFolder}"
@@ -316,7 +318,10 @@
         "Lint: POSIX shell scripts",
         "Lint: GitHub Actions",
         "Test: RabbitMQ runtime",
-        "Test: orchestrator qualification"
+        "Test: orchestrator qualification",
+        "Test: native patch inputs",
+        "Test: stream recovery",
+        "Test: stream cluster"
       ],
       "dependsOrder": "sequence",
       "group": {
@@ -329,6 +334,53 @@
         "panel": "shared",
         "clear": false
       }
+    },
+    {
+      "label": "Test: native patch inputs",
+      "type": "process",
+      "command": "/usr/bin/python3",
+      "args": [
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_native_patch.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      "label": "Test: stream recovery",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "tests/test-stream-recovery.sh",
+        "rabbitmq-docker:candidate"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true
+    },
+    {
+      "label": "Test: stream cluster",
+      "type": "process",
+      "command": "/usr/bin/python3",
+      "args": [
+        "tests/stream_cluster.py",
+        "rabbitmq-docker:candidate"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "hide": true
     }
   ]
 }

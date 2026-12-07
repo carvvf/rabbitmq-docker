@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 import io
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -129,6 +130,18 @@ class RetentionExecutionTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 retention.cleanup()
             delete.assert_not_called()
+
+    def test_exhausted_manifest_reads_stop_cleanup_before_any_deletion(self):
+        error = subprocess.CalledProcessError(1, "docker")
+        with patch.dict(retention.os.environ, {"RETRY_ATTEMPTS": "2", "RETRY_DELAY": "0"}), \
+                patch.object(retention, "list_versions", return_value=[version(1)]), \
+                patch.object(retention, "run", side_effect=error) as read, \
+                patch.object(retention, "delete_url") as delete:
+            with self.assertRaises(subprocess.CalledProcessError):
+                retention.cleanup()
+            self.assertEqual(read.call_count, 2)
+            delete.assert_not_called()
+        self.assertFalse((self.root / "build/retention-plan.json").exists())
 
     def test_confirmed_deletions_are_recorded_in_result(self):
         expired = version(1, [])
