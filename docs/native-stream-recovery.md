@@ -25,9 +25,34 @@ the retained lab's exact interrupted VM-fault acceptance remain pending.
 
 `patches/stream-monitor-refresh.json` locks RabbitMQ 4.4.1 revision
 `aa914c53d2f40f4be3d3a8738d0d5018ea1537e4`, original module and header hashes,
-patch hash and complete patched module hash. The resolver fails closed on another
-upstream release or revision. Review and remove or refresh the patch when upstream
-provides a correction; never silently skip it to keep automatic builds passing.
+patch hash and complete patched module hash. This remains the manually reviewed
+baseline, not a claim that later releases were manually reviewed. Stable patch
+releases in the same minor line at or above the baseline may enter preparation;
+a moved baseline tag, malformed revision, older release or different release line
+requires manual review.
+
+Preparation downloads from the actual resolved immutable RabbitMQ revision. It
+requires identical module and local header hashes, identical `amqqueue.hrl` and
+`amqqueue_v2.hrl` hashes (the module's RabbitMQ include closure), and the reviewed
+Ra dependency version in `rabbitmq-components.mk`. It retains that dependency
+declaration as evidence. Patch application without fuzz must produce the exact
+approved result hash. Compilation checks the include headers from the installed,
+signed release against the same hashes, and still checks actual Ra version 3.2.0
+and coordinator machine version 9. Kernel headers come from the exact verified
+OTP source used to build the runtime; OTP and OpenSSL remain within their reviewed
+release lines and every candidate must pass the existing qualification gates.
+
+The optional `headers` inventory extends the existing native-patch metadata.
+`provenance.json` retains its existing baseline fields and adds `verified_release`
+with the actual RabbitMQ version and revision. The enclosing input manifest stays
+at schema 1 with tooling producer version 0.1.0; consumers must ignore additive
+unknown metadata. No runtime protocol or persisted format changes. Older retained
+artifacts remain readable; rebuilding uses the new header verification inventory.
+
+Any mismatch or failed/missing evidence blocks the operation; there is no fallback
+to the baseline release or to an unpatched image. Review and remove or refresh
+the patch when upstream provides a correction. Unchanged checksums permit
+qualification, never publication without its remaining gates.
 
 The signed, checksum-verified official generic archive remains the runtime base.
 Only `rabbit_stream_coordinator.beam` is replaced by normal Erlang compilation of
@@ -42,7 +67,9 @@ remain available. Native patch ID and checksum are image labels and the additive
 ## Qualification and consumption
 
 1. System Python offline tests reject altered patches, sources, resolved inputs,
-   and unreviewed upstream revisions before compilation.
+   changed headers/dependencies, baseline retags and releases outside the approved
+   patch range before compilation. Provenance tests distinguish baseline from
+   the actual verified release.
 2. `bash tests/test-stream-recovery.sh IMAGE` compares original and corrected native
    state transitions, then exercises the installed Ra monitor API. It covers late
    notifications, ordinary ordering, duplicate events, dead PIDs, unavailable nodes,

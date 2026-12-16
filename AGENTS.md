@@ -57,8 +57,14 @@ for public distribution as `ghcr.io/carvvf/rabbitmq-docker`.
    correction, compiling its checksum-locked upstream source against the same
    runtime and verified OTP headers. Retain source, patch and result hashes,
    original source and licenses. Retain upstream signature checks and published
-   SHA-256 checksums. A new upstream release requires patch review before building;
-   never silently omit or carry the correction forward after resolution failure.
+   SHA-256 checksums. A stable patch release in the reviewed RabbitMQ minor line
+   at or above the native patch baseline may proceed automatically only when the
+   complete locked module, local header, RabbitMQ include headers, patch result,
+   Ra dependency version and coordinator machine version remain compatible.
+   Verify installed include headers too. Retain the reviewed baseline separately
+   from the actual verified release. Changed inputs require manual patch review;
+   never silently omit or adapt the correction after resolution failure. Native
+   regression, runtime, consumer, three-broker and vulnerability gates remain mandatory.
 2. Resolve inputs once per operation and record source revisions, recipe commit,
    base and official-image digests, component versions, and checksums. Do not
    substitute inputs between qualification and publication.
